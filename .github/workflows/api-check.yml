@@ -20,7 +20,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ios-xcframeworks
-          run-id: 47958808938
+          run-id: 47964078638
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: art
       - name: Typecheck for device and simulator
