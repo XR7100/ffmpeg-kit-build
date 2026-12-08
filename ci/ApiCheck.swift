@@ -34,7 +34,7 @@ final class ApiCheck {
         progress(stats.getTime() / 1000.0)
       }
     )
-    guard let id = session?.getSessionId() else { return }
+    guard let id = session?.getId() else { return }
     sessions[runId] = id
     FFmpegKit.cancel(id)
   }
