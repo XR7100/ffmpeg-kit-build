@@ -1,0 +1,36 @@
+name: api-check
+
+# Compile-only check of the Swift API surface (ci/ApiCheck.swift) against
+# the frameworks from a finished build run. Doesn't rebuild anything.
+on:
+  push:
+    branches: [api-check]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-xcframeworks
+          run-id: 47958808938
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: art
+      - name: Typecheck for device and simulator
+        run: |
+          mkdir fw && unzip -q art/*.zip -d fw
+          ls fw
+          SDK_DEV=$(xcrun --sdk iphoneos --show-sdk-path)
+          SDK_SIM=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          xcrun swiftc -typecheck -sdk "$SDK_DEV" -target arm64-apple-ios15.1 \
+            -F fw/ffmpegkit.xcframework/ios-arm64 ci/ApiCheck.swift
+          xcrun swiftc -typecheck -sdk "$SDK_SIM" -target arm64-apple-ios15.1-simulator \
+            -F fw/ffmpegkit.xcframework/ios-arm64_x86_64-simulator ci/ApiCheck.swift
+          echo "API check passed"
