@@ -11,7 +11,7 @@ env:
 
 jobs:
   ios:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +21,12 @@ jobs:
           git -C ffmpeg-kit checkout "$FFMPEG_KIT_SHA"
       - name: Install build tools
         run: brew install autoconf automake libtool pkg-config cmake gperf texinfo yasm nasm bison autogen gettext wget || true
-      - name: Select Xcode 15.4 (version the scripts' own CI uses)
-        run: echo "export DEVELOPER_DIR=/Applications/Xcode_15.4.app/Contents/Developer" > ~/.xcode.for.ffmpeg.kit.sh
+      - name: Select Xcode (oldest 16.x on the image; the scripts own CI tested 16.0)
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_16.*.app | sort -V | head -1)
+          echo "Using $X"
+          echo "export DEVELOPER_DIR=$X/Contents/Developer" > ~/.xcode.for.ffmpeg.kit.sh
       - name: Build xcframeworks (LGPL only)
         working-directory: ffmpeg-kit
         run: |
