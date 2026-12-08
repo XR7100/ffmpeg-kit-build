@@ -35,6 +35,16 @@ jobs:
             --disable-arm64-mac-catalyst --disable-x86-64-mac-catalyst \
             --enable-lame --enable-libvorbis --enable-opus \
             --enable-ios-audiotoolbox --enable-ios-zlib --enable-ios-bzip2 --enable-ios-libiconv
+      - name: Rename FFmpeg frameworks to *_ffkit (coexist with another bundled FFmpeg)
+        run: patches/ios-ffkit-rename.sh "$GITHUB_WORKSPACE/ffmpeg-kit/prebuilt/bundle-apple-xcframework-ios"
+      - name: Acceptance checks (iOS)
+        run: scripts/verify-ios.sh "$GITHUB_WORKSPACE/ffmpeg-kit/prebuilt/bundle-apple-xcframework-ios"
+      - name: Acceptance checks (LGPL-only, codecs)
+        run: |
+          ! grep -E 'enable-gpl|enable-nonfree' ffmpeg-kit/build.log
+          grep -c 'License: LGPL version 3 or later' ffmpeg-kit/build.log
+          grep -E -A3 -m1 '^External libraries:' ffmpeg-kit/build.log
+          for e in libmp3lame libvorbis libopus; do grep -q "$e" ffmpeg-kit/build.log; done
       - name: Package
         if: success()
         run: |
@@ -77,7 +87,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y autoconf automake libtool libtool-bin pkg-config curl cmake gcc gperf texinfo yasm nasm bison autogen git wget autopoint meson ninja-build ragel groff gtk-doc-tools unzip
+          sudo apt-get install -y binutils autoconf automake libtool libtool-bin pkg-config curl cmake gcc gperf texinfo yasm nasm bison autogen git wget autopoint meson ninja-build ragel groff gtk-doc-tools unzip
       - name: Install NDK r25b (version the scripts' own CI uses)
         run: |
           curl -sSL "https://dl.google.com/android/repository/android-ndk-r25b-linux.zip" -o ndk.zip
@@ -86,6 +96,8 @@ jobs:
       - name: Patch gradle ndkVersion to the NDK we install
         # Reason: the gradle module pins NDK 22.1; we build natives with r25b via ndk-build.
         run: sed -i 's/ndkVersion "22.1.7171670"/ndkVersion "25.1.8937393"/' ffmpeg-kit/android/ffmpeg-kit-android-lib/build.gradle
+      - name: Apply ffkit suffix + 16 KB page-size patches
+        run: patches/android-ffkit-suffix.sh "$GITHUB_WORKSPACE/ffmpeg-kit"
       - name: Build AAR (LGPL only)
         working-directory: ffmpeg-kit
         run: |
@@ -93,6 +105,14 @@ jobs:
             --disable-arm-v7a --disable-x86 \
             --enable-lame --enable-libvorbis --enable-opus \
             --enable-android-zlib
+      - name: Acceptance checks (Android)
+        run: scripts/verify-android.sh "$(find ffmpeg-kit/prebuilt -name 'ffmpeg-kit.aar' | head -1)"
+      - name: Acceptance checks (LGPL-only, codecs)
+        run: |
+          ! grep -E 'enable-gpl|enable-nonfree' ffmpeg-kit/build.log
+          grep -c 'License: LGPL version 3 or later' ffmpeg-kit/build.log
+          grep -E -A3 -m1 '^External libraries:' ffmpeg-kit/build.log
+          for e in libmp3lame libvorbis libopus; do grep -q "$e" ffmpeg-kit/build.log; done
       - name: Package
         if: success()
         run: |
