@@ -1,0 +1,115 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  # Pinned arthenica/ffmpeg-kit commit (latest main at time of writing).
+  FFMPEG_KIT_SHA: 97760a31349439243487a99adbcde09e9dabe458
+
+jobs:
+  ios:
+    runs-on: macos-14
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned ffmpeg-kit
+        run: |
+          git clone https://github.com/arthenica/ffmpeg-kit.git ffmpeg-kit
+          git -C ffmpeg-kit checkout "$FFMPEG_KIT_SHA"
+      - name: Install build tools
+        run: brew install autoconf automake libtool pkg-config cmake gperf texinfo yasm nasm bison autogen gettext wget || true
+      - name: Select Xcode 15.4 (version the scripts' own CI uses)
+        run: echo "export DEVELOPER_DIR=/Applications/Xcode_15.4.app/Contents/Developer" > ~/.xcode.for.ffmpeg.kit.sh
+      - name: Build xcframeworks (LGPL only)
+        working-directory: ffmpeg-kit
+        run: |
+          ./ios.sh --xcframework --target=15.1 \
+            --disable-armv7 --disable-armv7s --disable-arm64e --disable-i386 \
+            --disable-arm64-mac-catalyst --disable-x86-64-mac-catalyst \
+            --enable-lame --enable-libvorbis --enable-opus \
+            --enable-ios-audiotoolbox --enable-ios-zlib --enable-ios-bzip2 --enable-ios-libiconv
+      - name: Package
+        if: success()
+        run: |
+          mkdir -p out
+          cd ffmpeg-kit/prebuilt/bundle-apple-xcframework-ios
+          ls -la
+          zip -r -y "$GITHUB_WORKSPACE/out/ffmpeg-kit-ios-xcframeworks.zip" *.xcframework
+      - name: Print build log tail
+        if: always()
+        run: tail -n 400 ffmpeg-kit/build.log || true
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ios-xcframeworks
+          path: out/ffmpeg-kit-ios-xcframeworks.zip
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-log
+          path: |
+            ffmpeg-kit/build.log
+            ffmpeg-kit/src/ffmpeg/ffbuild/config.log
+          retention-days: 90
+          if-no-files-found: ignore
+
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch pinned ffmpeg-kit
+        run: |
+          git clone https://github.com/arthenica/ffmpeg-kit.git ffmpeg-kit
+          git -C ffmpeg-kit checkout "$FFMPEG_KIT_SHA"
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool libtool-bin pkg-config curl cmake gcc gperf texinfo yasm nasm bison autogen git wget autopoint meson ninja-build ragel groff gtk-doc-tools unzip
+      - name: Install NDK r25b (version the scripts' own CI uses)
+        run: |
+          curl -sSL "https://dl.google.com/android/repository/android-ndk-r25b-linux.zip" -o ndk.zip
+          unzip -q -o ndk.zip -d .ndk
+          echo "ANDROID_NDK_ROOT=$PWD/.ndk/$(ls .ndk)" >> "$GITHUB_ENV"
+      - name: Patch gradle ndkVersion to the NDK we install
+        # Reason: the gradle module pins NDK 22.1; we build natives with r25b via ndk-build.
+        run: sed -i 's/ndkVersion "22.1.7171670"/ndkVersion "25.1.8937393"/' ffmpeg-kit/android/ffmpeg-kit-android-lib/build.gradle
+      - name: Build AAR (LGPL only)
+        working-directory: ffmpeg-kit
+        run: |
+          ./android.sh --api-level=24 \
+            --disable-arm-v7a --disable-x86 \
+            --enable-lame --enable-libvorbis --enable-opus \
+            --enable-android-zlib
+      - name: Package
+        if: success()
+        run: |
+          mkdir -p out
+          find ffmpeg-kit/prebuilt -name '*.aar' -exec ls -la {} \;
+          cp "$(find ffmpeg-kit/prebuilt -name 'ffmpeg-kit.aar' | head -1)" out/ffmpeg-kit.aar
+      - name: Print build log tail
+        if: always()
+        run: tail -n 400 ffmpeg-kit/build.log || true
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: android-aar
+          path: out/ffmpeg-kit.aar
+          retention-days: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-build-log
+          path: |
+            ffmpeg-kit/build.log
+            ffmpeg-kit/src/ffmpeg/ffbuild/config.log
+          retention-days: 90
+          if-no-files-found: ignore

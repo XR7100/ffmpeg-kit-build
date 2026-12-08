@@ -1,0 +1,9 @@
+This repository contains only a build workflow, patches and documentation.
+The workflow builds third-party software that carries its own licences:
+
+- ffmpeg-kit: LGPL-3.0
+- FFmpeg: LGPL-2.1 or later (built without GPL components)
+- LAME: LGPL
+- libogg, libvorbis, opus: BSD-style
+
+The build files in this repository are provided under the MIT licence.
