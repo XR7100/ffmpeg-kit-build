@@ -15,7 +15,7 @@ must_change() { # file, sed-expr
 # 1. FFmpeg itself: --build-suffix=_ffkit for every ABI (neon used _neon before; one ABI per dir so _ffkit alone is enough)
 F="$K/scripts/android/ffmpeg.sh"
 must_change "$F" 's/ --build-suffix=_neon//'
-must_change "$F" 's/^(  \$\{ASM_OPTIONS\} )\$/\1--build-suffix=_ffkit \/'
+must_change "$F" 's/^  [$][{]ASM_OPTIONS[}] /  ${ASM_OPTIONS} --build-suffix=_ffkit /'
 
 # 2. ndk-build module names / file names (prebuilt .mk files and the ffmpegkit link line)
 LIBS='(libavcodec|libavfilter|libavdevice|libavformat|libavutil|libswresample|libswscale)'
