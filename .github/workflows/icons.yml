@@ -1,0 +1,47 @@
+name: icons-check
+on:
+  push:
+    branches: [icons-check]
+permissions: { contents: read }
+jobs:
+  icons:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: App with the plugin and the module
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          npx --yes create-expo-app@latest app --template blank@sdk-54 --yes
+          cp -R icons/modules icons/images icons/plugin.js icons/App.js app/
+          cd app
+          node -e '
+            const f=require("fs"),j=JSON.parse(f.readFileSync("app.json"));
+            j.expo.ios={...j.expo.ios,bundleIdentifier:"test.icons.app"};j.expo.name="Icons";j.expo.icon="./images/grey.png";j.expo.newArchEnabled=true;
+            j.expo.plugins=["./plugin.js"];f.writeFileSync("app.json",JSON.stringify(j));'
+          npx expo install expo-modules-core || true
+          npx expo prebuild -p ios
+          grep -n APPICON ios/*.xcodeproj/project.pbxproj
+      - name: Build
+        run: |
+          cd app/ios
+          xcodebuild -quiet -workspace Icons.xcworkspace -scheme Icons -configuration Release \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+          APP=dd/Build/Products/Release-iphonesimulator/Icons.app
+          plutil -p $APP/Info.plist | grep -A40 CFBundleIcons
+          for N in Light Pink Midnight Grey; do plutil -p $APP/Info.plist | grep -q "\"$N\"" || { echo "MISSING $N"; exit 1; }; done
+          xcrun assetutil --info $APP/Assets.car | grep -E '"(Name|Appearance)"' | sort | uniq -c
+      - name: Run
+        run: |
+          cd app/ios
+          APP=dd/Build/Products/Release-iphonesimulator/Icons.app
+          U=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const r=Object.keys(d).filter(k=>/iOS/.test(k)&&d[k].some(x=>/iPhone/.test(x.name))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).pop();console.log(d[r].find(x=>/iPhone/.test(x.name)).udid)')
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          codesign --force --deep --sign - $APP
+          xcrun simctl install "$U" $APP
+          xcrun simctl launch "$U" test.icons.app
+          sleep 40; xcrun simctl io "$U" screenshot a.png
+          xcrun simctl spawn "$U" log show --last 2m --style compact 2>/dev/null | grep -o 'ICONRESULT.*' | head -3 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: icons-shots, path: app/ios/*.png, if-no-files-found: ignore }
