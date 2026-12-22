@@ -57,7 +57,8 @@ jobs:
       - name: Run in the simulator
         run: |
           say -o t.aiff "This is a short test recording, long enough to decode for a few seconds."
-          afconvert -f m4af -d aac -b 128000 t.aiff t.m4a
+          afconvert -f m4af -d aac@48000 -c 2 -b 192000 t.aiff t.m4a || afconvert -f m4af -d aac t.aiff t.m4a
+          afinfo t.m4a
           U=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const r=Object.keys(d).filter(k=>/iOS/.test(k)&&d[k].some(x=>/iPhone/.test(x.name))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).pop();console.log(d[r].find(x=>/iPhone/.test(x.name)).udid)')
           xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
           APP=dd/Build/Products/Release-iphonesimulator/Coexist.app
