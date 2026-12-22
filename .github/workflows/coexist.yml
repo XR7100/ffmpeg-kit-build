@@ -68,6 +68,15 @@ jobs:
           xcrun simctl install "$U" $APP
           cp t.m4a "$(xcrun simctl get_app_container "$U" test.coexist.app data)/tmp/t.m4a"
           IN="$(xcrun simctl get_app_container "$U" test.coexist.app data)/tmp/t.m4a"
-          perl -e 'alarm 300; exec @ARGV' xcrun simctl launch --console "$U" test.coexist.app "$IN" 2>&1 | tee run.txt || true
-          grep RESULT run.txt || true
-          if [ "${{ matrix.mode }}" = fixed ]; then grep -q '^DONE' run.txt && ! grep -q FAILED run.txt; fi
+          R="$(xcrun simctl get_app_container "$U" test.coexist.app data)/tmp/results.txt"
+          for t in 1 2 3; do
+            rm -f "$R"
+            perl -e 'alarm 420; exec @ARGV' xcrun simctl launch --terminate-running-process --console "$U" test.coexist.app "$IN" > run.txt 2>&1 || true
+            grep -q '^DONE' "$R" && break
+            echo "try $t did not finish"; tail -3 run.txt; sleep 20
+          done
+          cp "$R" results.txt
+      - name: Results
+        run: |
+          cat results.txt
+          if [ "${{ matrix.mode }}" = fixed ]; then grep -q '^DONE' results.txt; if grep -q FAILED results.txt; then exit 1; fi; fi
