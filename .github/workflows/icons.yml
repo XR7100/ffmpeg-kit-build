@@ -48,4 +48,4 @@ jobs:
           xcrun simctl spawn "$U" log show --last 2m --style compact 2>/dev/null | grep -o 'ICONRESULT.*' | head -3 || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: icons-shots-${{ matrix.os }}, path: app/ios/*.png, if-no-files-found: ignore }
+        with: { name: "icons-shots-${{ matrix.os }}", path: app/ios/*.png, if-no-files-found: ignore }
