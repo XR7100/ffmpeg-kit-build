@@ -5,7 +5,11 @@ on:
 permissions: { contents: read }
 jobs:
   icons:
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -44,4 +48,4 @@ jobs:
           xcrun simctl spawn "$U" log show --last 2m --style compact 2>/dev/null | grep -o 'ICONRESULT.*' | head -3 || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: icons-shots, path: app/ios/*.png, if-no-files-found: ignore }
+        with: { name: icons-shots-${{ matrix.os }}, path: app/ios/*.png, if-no-files-found: ignore }
