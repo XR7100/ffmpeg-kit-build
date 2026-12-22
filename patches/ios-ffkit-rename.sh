@@ -12,7 +12,8 @@ for L in $LIBS; do
   [ -d "$L.xcframework" ] || { echo "missing $L.xcframework"; exit 1; }
   N="${L}_ffkit"
   mv "$L.xcframework" "$N.xcframework"
-  sed -i '' "s#$L\.framework#$N.framework#g" "$N.xcframework/Info.plist"
+  # LibraryPath and BinaryPath: the framework folder, then the binary inside it.
+  sed -i '' -e "s#$L\.framework#$N.framework#g" -e "s#$N\.framework/$L<#$N.framework/$N<#g" "$N.xcframework/Info.plist"
   for S in "$N.xcframework"/*/; do
     [ -d "$S$L.framework" ] || { echo "missing $S$L.framework"; exit 1; }
     mv "$S$L.framework" "$S$N.framework"
