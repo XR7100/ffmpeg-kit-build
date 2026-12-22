@@ -1,0 +1,71 @@
+name: coexist-check
+on:
+  push:
+    branches: [coexist-check]
+permissions: { contents: read, actions: read }
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [as-is, fixed]
+    defaults: { run: { working-directory: coexist } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Converter frameworks (the build the app ships)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh run download 47964078638 -R "$GITHUB_REPOSITORY" -n ios-xcframeworks -D dl
+          mkdir -p NotestreamConverter/Frameworks
+          unzip -q dl/ffmpeg-kit-ios-xcframeworks.zip -d NotestreamConverter/Frameworks
+          ls NotestreamConverter/Frameworks
+      - name: Player frameworks and headers
+        run: |
+          curl -fsSL -o p.zip https://github.com/software-mansion-labs/rn-audio-libs/releases/download/v3.1.0/ffmpeg_ios.zip
+          unzip -q p.zip -d p
+          mv "$(find p -type d -name ffmpeg_ios | head -1)" RNAudioAPI/ffmpeg_ios
+          npm pack --silent react-native-audio-api@0.12.2
+          tar xzf react-native-audio-api-0.12.2.tgz
+          mv "$(find package -type d -name include_ffmpeg | head -1)" RNAudioAPI/include_ffmpeg
+          ls RNAudioAPI/ffmpeg_ios RNAudioAPI/include_ffmpeg
+      - name: Generate and install
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen
+          node make-podfile.js ${{ matrix.mode }}
+          pod install
+          grep OTHER_LDFLAGS "Pods/Target Support Files/Pods-Coexist/Pods-Coexist.release.xcconfig"
+      - name: Build (device and simulator)
+        run: |
+          for D in "generic/platform=iOS" "generic/platform=iOS Simulator"; do
+            xcodebuild -quiet -workspace Coexist.xcworkspace -scheme Coexist -configuration Release \
+              -destination "$D" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO build
+          done
+      - name: Where the player's FFmpeg calls point
+        run: |
+          for P in iphoneos iphonesimulator; do
+            APP=dd/Build/Products/Release-$P/Coexist.app
+            echo "== $P"; ls $APP/Frameworks
+            nm -m -arch arm64 $APP/Coexist | grep -E ' _(av|swr|avcodec|avformat)[a-z0-9_]* ' | sort -u | tee $P.txt
+            for F in ffmpegkit libavcodec libavcodec_ffkit libavutil_ffkit; do test -d $APP/Frameworks/$F.framework || { echo "MISSING $F"; exit 1; }; done
+          done
+          if [ "${{ matrix.mode }}" = fixed ]; then ! grep _ffkit iphoneos.txt iphonesimulator.txt; fi
+      - name: Run in the simulator
+        run: |
+          say -o t.aiff "This is a short test recording, long enough to decode for a few seconds."
+          afconvert -f m4af -d aac -b 128000 t.aiff t.m4a
+          U=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;const r=Object.keys(d).filter(k=>/iOS/.test(k)&&d[k].some(x=>/iPhone/.test(x.name))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})).pop();console.log(d[r].find(x=>/iPhone/.test(x.name)).udid)')
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          APP=dd/Build/Products/Release-iphonesimulator/Coexist.app
+          find $APP/Frameworks -name '*.framework' -maxdepth 1 -exec codesign --force --sign - {} \;
+          codesign --force --sign - $APP
+          xcrun simctl install "$U" $APP
+          cp t.m4a "$(xcrun simctl get_app_container "$U" test.coexist.app data)/tmp/t.m4a"
+          IN="$(xcrun simctl get_app_container "$U" test.coexist.app data)/tmp/t.m4a"
+          perl -e 'alarm 300; exec @ARGV' xcrun simctl launch --console "$U" test.coexist.app "$IN" 2>&1 | tee run.txt || true
+          grep RESULT run.txt || true
+          if [ "${{ matrix.mode }}" = fixed ]; then grep -q '^DONE' run.txt && ! grep -q FAILED run.txt; fi
